@@ -6,11 +6,13 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <!-- Android 13+ için bildirim izni (runtime’da da isteyeceğiz) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
         android:usesCleartextTraffic="true"
@@ -40,7 +42,7 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!-- Kontak açıldığında güç geldi sinyali -->
+        <!-- Kontak açılınca (ACC) güç geldi -->
         <receiver
             android:name=".PowerConnectedReceiver"
             android:enabled="true"
@@ -50,7 +52,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Kontak kapanınca -->
+        <!-- Kontak kapanınca güç kesildi -->
         <receiver
             android:name=".PowerDisconnectedReceiver"
             android:enabled="true"
@@ -60,13 +62,15 @@
             </intent-filter>
         </receiver>
 
-        <!-- Tam boot veya app güncelleme sonrası -->
+        <!-- Soğuk açılış / güncelleme sonrası (Direct Boot uyumlu) -->
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            android:directBootAware="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>

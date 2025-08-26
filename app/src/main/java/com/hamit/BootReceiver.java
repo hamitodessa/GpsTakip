@@ -1,11 +1,14 @@
 package com.hamit;
 
+// package ...
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
-import android.util.Log;
 
 public class BootReceiver extends BroadcastReceiver {
 
@@ -14,47 +17,58 @@ public class BootReceiver extends BroadcastReceiver {
         if (intent == null) return;
         String action = intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+                && !"android.intent.action.LOCKED_BOOT_COMPLETED".equals(action)
                 && !"android.intent.action.MY_PACKAGE_REPLACED".equals(action)) {
             return;
         }
-        LogUtils.logToFile(context, "BootReceiver", "Boot/Update olayı yakalandı: " + action);
 
-        SharedPreferences prefs = context.getSharedPreferences("GPSPrefs", Context.MODE_PRIVATE);
+        // Direct Boot: device-protected storage kullan
+        Context dCtx = context.createDeviceProtectedStorageContext();
+        try { dCtx.moveSharedPreferencesFrom(context, "GPSPrefs"); } catch (Exception ignore) {}
+        SharedPreferences prefs = dCtx.getSharedPreferences("GPSPrefs", Context.MODE_PRIVATE);
+
         boolean runOnStartup = prefs.getBoolean("runOnStartup", false);
         String deviceName    = prefs.getString("device_name", "");
         String emailName     = prefs.getString("email_name", "");
 
-        if (!runOnStartup) {
-            LogUtils.logToFile(context, "BootReceiver", "runOnStartup=false, servis başlatılmayacak");
-            return;
-        }
-        if (deviceName.isEmpty() || emailName.isEmpty()) {
-            LogUtils.logToFile(context, "BootReceiver", "device_name veya email_name boş, servis başlatılmadı");
+        LogUtils.logToFile(dCtx, "BootReceiver",
+                "Boot action=" + action + " runOnStartup=" + runOnStartup +
+                        " device=" + deviceName + " email=" + emailName);
 
-            return;
-        }
+        if (!runOnStartup || deviceName.isEmpty() || emailName.isEmpty()) return;
 
-        // Bazı üniteler boot sonrası kısa sürede servis başlatmayı sever; minik gecikme faydalı olabilir.
-        // (İsteğe bağlı) 1–2 sn debounce:
-        long last = prefs.getLong("last_boot_receiver_ms", 0L);
+        // Debounce (bazı ROM'lar iki kez yayın gönderebilir)
         long now  = SystemClock.elapsedRealtime();
+        long last = prefs.getLong("last_boot_receiver_ms", 0L);
         if (now - last < 2000L) {
-            LogUtils.logToFile(context, "BootReceiver", "Debounce: çok hızlı tekrar, atlandı");
-           ;
+            LogUtils.logToFile(dCtx, "BootReceiver", "Debounce: hızlı tekrar, atlandı");
             return;
         }
         prefs.edit().putLong("last_boot_receiver_ms", now).apply();
 
-        try {
-            Intent svc = new Intent(context, GPSService.class)
-                    .putExtra("device_name", deviceName)
-                    .putExtra("email_name",  emailName);
-            context.startForegroundService(svc);
-            LogUtils.logToFile(context, "BootReceiver", "GPSService boot/update ile başlatıldı");
+        // Bazı head-unit’lerde boot anında servis start reddedilebiliyor → 15sn sonra planla
+        AlarmManager am = (AlarmManager) dCtx.getSystemService(Context.ALARM_SERVICE);
+        Intent svc = new Intent(dCtx, GPSService.class)
+                .putExtra("device_name", deviceName)
+                .putExtra("email_name",  emailName);
+        PendingIntent pi = PendingIntent.getService(
+                dCtx, 2001, svc, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        } catch (Exception e) {
-            LogUtils.logToFile(context, "BootReceiver", "startForegroundService hata " + e);
-
+        long when = SystemClock.elapsedRealtime() + 15_000L; // 15 sn
+        if (am != null) {
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, when, pi);
+            LogUtils.logToFile(dCtx, "BootReceiver", "GPSService 15sn gecikmeyle planlandı");
+        } else {
+            // fallback: doğrudan başlatmayı dene
+            try {
+                dCtx.startForegroundService(svc);
+                LogUtils.logToFile(dCtx, "BootReceiver", "GPSService doğrudan başlatıldı (fallback)");
+            } catch (Exception e) {
+                LogUtils.logToFile(dCtx, "BootReceiver", "startForegroundService hata: " + e);
+            }
         }
+
+        // (İsteğe bağlı) burada Watchdog’u bir kez kurabilirsin:
+        // Watchdog.arm(dCtx);
     }
 }
