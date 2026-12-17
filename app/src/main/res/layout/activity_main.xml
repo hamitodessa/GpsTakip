@@ -1,104 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FFFFFF"
-    android:padding="20dp">
+    android:background="#F5F8FC"
+    android:fitsSystemWindows="true"
+    android:fillViewport="true"
+    android:clipToPadding="false">
 
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="center_horizontal">
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp">
 
-        <TextView
-            android:id="@+id/statusText"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="📡 GPS Takip Aktif"
-            android:textSize="24sp"
-            android:textColor="#0D47A1"
-            android:textStyle="bold"
-            android:layout_marginBottom="24dp" />
+            android:orientation="vertical"
+            android:paddingTop="16dp"
+            android:paddingBottom="20dp"
+            app:layout_constraintWidth_max="520dp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
 
-        <EditText
-            android:id="@+id/emailNameInput"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="📧 OBS e-posta adresi"
-            android:inputType="textEmailAddress"
-            android:backgroundTint="#90CAF9"
-            android:padding="12dp"
-            android:layout_marginBottom="12dp"/>
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="OBS GPS Takip"
+                android:textColor="#152236"
+                android:textSize="28sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
 
-        <EditText
-            android:id="@+id/deviceNameInput"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="🚘 Cihaz adı"
-            android:inputType="text"
-            android:backgroundTint="#90CAF9"
-            android:padding="12dp"
-            android:layout_marginBottom="12dp"/>
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Takip kapalı"
+                android:textColor="#334155"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="20dp" />
 
-        <CheckBox
-            android:id="@+id/checkboxRunOnStartup"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🔄 Cihaz açıldığında otomatik başlat"
-            android:textSize="16sp"
-            android:textColor="#333333"
-            android:layout_marginBottom="20dp" />
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#E2E8F0"
+                app:strokeWidth="1dp">
 
-        <Button
-            android:id="@+id/btnSaveDeviceName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="💾 Ayarları Kaydet"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#1976D2"
-            android:layout_marginBottom="16dp"/>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="20dp">
 
-        <Button
-            android:id="@+id/btnMinimize"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🔽 Uygulamayı Gizle"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#FFA726"
-            android:layout_marginBottom="12dp"/>
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Cihaz bağlantısı"
+                        android:textColor="#152236"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/btnExit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="❌ Çıkış Yap"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#E53935"
-            android:layout_marginBottom="20dp"/>
+                    <TextView
+                        android:id="@+id/tokenStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Anahtar gerekli"
+                        android:textColor="#64748B"
+                        android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/permissionStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📋 İzin durumu kontrol ediliyor..."
-            android:textColor="#607D8B"
-            android:textSize="14sp"
-            android:padding="12dp"
-            android:background="#ECEFF1"
-            android:gravity="center" />
+                    <CheckBox
+                        android:id="@+id/localTest"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:minHeight="48dp"
+                        android:text="Yerel test (USB / ADB)"
+                        android:textColor="#334155"
+                        android:buttonTint="#2563EB"
+                        android:visibility="gone" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="💘 Her adımını biliyorum... çünkü seni seviyorum."
-            android:textColor="#AD1457"
-            android:textSize="14sp"
-            android:layout_marginTop="32dp"
-            android:gravity="center"
-            android:textStyle="italic"/>
+                    <EditText
+                        android:id="@+id/tokenInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:minHeight="52dp"
+                        android:hint="Cihaz erişim anahtarı"
+                        android:inputType="textPassword"
+                        android:saveEnabled="false"
+                        android:importantForAutofill="no"
+                        android:singleLine="true"
+                        android:textColor="#152236"
+                        android:textColorHint="#64748B"
+                        android:backgroundTint="#94A3B8" />
 
-    </LinearLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSaveDeviceName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:minHeight="52dp"
+                        android:text="Anahtarı kaydet"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        app:backgroundTint="#1D4ED8"
+                        app:cornerRadius="14dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnChangeToken"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:minHeight="48dp"
+                        android:text="Anahtarı değiştir"
+                        android:textAllCaps="false"
+                        android:textColor="#1D4ED8"
+                        android:visibility="gone"
+                        app:backgroundTint="#E8EFFD"
+                        app:cornerRadius="14dp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#E2E8F0"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Konum takibi"
+                        android:textColor="#152236"
+                        android:textStyle="bold"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Takibi başlatınca konumunuz kaydedilir ve yetkili sunucuya gönderilir. Uygulama arka plandayken de devam eder; bildirimden veya bu ekrandan durdurabilirsiniz."
+                        android:textColor="#475569"
+                        android:textSize="14sp"
+                        android:lineSpacingExtra="3dp" />
+
+                    <TextView
+                        android:id="@+id/permissionStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="İzin durumu kontrol ediliyor…"
+                        android:textColor="#334155"
+                        android:textSize="14sp"
+                        android:lineSpacingExtra="4dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnStart"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:minHeight="52dp"
+                        android:text="Takibi başlat"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        app:backgroundTint="#15803D"
+                        app:cornerRadius="14dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnExit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="52dp"
+                        android:text="Takibi durdur"
+                        android:textColor="#B91C1C"
+                        android:textAllCaps="false"
+                        app:backgroundTint="#FEE2E2"
+                        app:cornerRadius="14dp" />
+
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnMinimize"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:minHeight="52dp"
+                android:text="Arka plana al"
+                android:textColor="#1D4ED8"
+                android:textAllCaps="false"
+                app:backgroundTint="#E8EFFD"
+                app:cornerRadius="14dp" />
+
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 </ScrollView>

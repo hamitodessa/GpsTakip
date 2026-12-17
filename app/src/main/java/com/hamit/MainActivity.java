@@ -1,21 +1,14 @@
 package com.hamit;
 
 import android.Manifest;
-import android.app.ActivityManager;
-import android.content.ComponentName;
-import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
-import android.util.Log;
-import android.util.Patterns;
-import android.view.animation.Animation;
-import android.view.animation.AnimationUtils;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -23,264 +16,202 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
-
-import java.util.List;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 
 public class MainActivity extends AppCompatActivity {
-    private static final int LOCATION_PERMISSION_REQUEST_CODE = 1001;
-    private TextView permissionStatus;
-    private EditText deviceNameInput;
-    private EditText emailNameInput;
-    private CheckBox checkboxRunOnStartup;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private EditText tokenInput;
+    private CheckBox localTest;
+    private TextView statusText, permissionStatus, tokenStatus;
+    private Button saveButton, changeTokenButton, startButton, stopButton, minimizeButton;
+    private boolean tokenStored;
+    private boolean editingToken;
 
-    private static final String PREFS_NAME = "GPSPrefs";
-    private static final String KEY_DEVICE_NAME = "device_name";
-    private static final String KEY_EMAIL_NAME = "email_name";
-    private static final String KEY_RUN_ON_STARTUP = "runOnStartup";
-
-    private SharedPreferences prefs;
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            render();
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        if (!isAutoStartAvailable()) {
+        var controller = androidx.core.view.WindowCompat
+                .getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setAppearanceLightStatusBars(true);
+        controller.setAppearanceLightNavigationBars(true);
 
-            LogUtils.logToFile(this, "UYARI","Otomatik başlatma menüsü bu cihazda mevcut değil!");
-
-            Toast.makeText(this, "Bu cihazda otomatik başlatma menüsü bulunamadı. Uygulamayı elle başlatmalısınız.", Toast.LENGTH_LONG).show();
-        }
-        Log.d("GPSService", "Program Başladı");
-
+        tokenInput = findViewById(R.id.tokenInput);
+        localTest = findViewById(R.id.localTest);
+        statusText = findViewById(R.id.statusText);
         permissionStatus = findViewById(R.id.permissionStatus);
-        deviceNameInput = findViewById(R.id.deviceNameInput);
-        emailNameInput = findViewById(R.id.emailNameInput);
-        checkboxRunOnStartup = findViewById(R.id.checkboxRunOnStartup);
+        tokenStatus = findViewById(R.id.tokenStatus);
+        saveButton = findViewById(R.id.btnSaveDeviceName);
+        changeTokenButton = findViewById(R.id.btnChangeToken);
+        startButton = findViewById(R.id.btnStart);
+        stopButton = findViewById(R.id.btnExit);
+        minimizeButton = findViewById(R.id.btnMinimize);
 
+        boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        localTest.setVisibility(debug ? View.VISIBLE : View.GONE);
+        if (!debug) localTest.setChecked(false);
+        else localTest.setChecked(getPreferences(MODE_PRIVATE).getBoolean("localTest", false));
 
-
-        String savedDeviceName = prefs.getString(KEY_DEVICE_NAME, "");
-        String savedEmailName = prefs.getString(KEY_EMAIL_NAME, "");
-        boolean savedRunOnStartup = prefs.getBoolean(KEY_RUN_ON_STARTUP, false);
-
-        deviceNameInput.setText(savedDeviceName);
-        emailNameInput.setText(savedEmailName);
-        checkboxRunOnStartup.setChecked(savedRunOnStartup);
-
-        Button btnSaveDeviceName = findViewById(R.id.btnSaveDeviceName);
-        btnSaveDeviceName.setOnClickListener(v -> {
-            Animation scaleUp = AnimationUtils.loadAnimation(this, R.anim.scale_up);
-            v.startAnimation(scaleUp);
-
-            String name = deviceNameInput.getText().toString().trim();
-            String email = emailNameInput.getText().toString().trim();
-            boolean runOnStartup = checkboxRunOnStartup.isChecked();
-            if (name.isEmpty()) {
-                Toast.makeText(this, "Lütfen cihaz adı girin!", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (email.isEmpty()) {
-                Toast.makeText(this, "Lütfen e-posta adresi girin!", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                Toast.makeText(this, "Geçerli bir e-posta adresi girin!", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            prefs.edit()
-                    .putString(KEY_DEVICE_NAME, name)
-                    .putString(KEY_EMAIL_NAME, email)
-                    .putBoolean(KEY_RUN_ON_STARTUP, runOnStartup)
-                    .apply();
-            Toast.makeText(this, "Cihaz adı, e-posta ve başlangıç ayarı kaydedildi", Toast.LENGTH_SHORT).show();
-        });
-        Button btnExit = findViewById(R.id.btnExit);
-        btnExit.setOnClickListener(v -> {
-            stopService(new Intent(MainActivity.this, GPSService.class));
-            finishAffinity();
+        localTest.setOnCheckedChangeListener((view, checked) -> {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("localTest", checked).apply();
+            tokenInput.setText("");
+            editingToken = false;
+            updateTokenStatus();
+            render();
         });
 
-        Button btnMinimize = findViewById(R.id.btnMinimize);
-        btnMinimize.setOnClickListener(v -> moveTaskToBack(true));
+        saveButton.setOnClickListener(view -> saveToken());
+        changeTokenButton.setOnClickListener(view -> {
+            if (GPSService.isRunning() || !tokenStored) return;
+            editingToken = !editingToken;
+            tokenInput.setText("");
+            render();
+        });
+        startButton.setOnClickListener(view -> startTracking());
+        stopButton.setOnClickListener(view -> {
+            stopService(new Intent(this, GPSService.class));
+            render();
+        });
+        minimizeButton.setOnClickListener(view -> moveTaskToBack(true));
 
-        updatePermissionStatus();
-        checkAndStartService();
-
+        updateTokenStatus();
+        render();
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
+    private boolean isLocalTest() {
+        return localTest.getVisibility() == View.VISIBLE && localTest.isChecked();
+    }
 
-        SharedPreferences prefs = getSharedPreferences("GPSPrefs", MODE_PRIVATE);
-        boolean runOnStartup = prefs.getBoolean("runOnStartup", false);
-        if (runOnStartup) {
-            boolean serviceRunning = isServiceRunning(GPSService.class);
-            if (!serviceRunning) {
-                Intent intent = new Intent(this, GPSService.class);
-                startForegroundService(intent);
-                Log.d("MainActivity", "onResume ile servis manuel başlatıldı");
-            }
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasNotificationPermission() {
+        return (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this,
+                Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+                && NotificationManagerCompat.from(this).areNotificationsEnabled();
+    }
+
+    private void updateTokenStatus() {
+        try {
+            tokenStored = GpsTokenStore.read(this, isLocalTest()) != null;
+            if (!tokenStored) editingToken = true;
+            tokenStatus.setText((isLocalTest() ? "Yerel test" : "OBS Sistem")
+                    + (tokenStored ? " · Anahtar kayıtlı" : " · Anahtar gerekli"));
+            tokenStatus.setTextColor(android.graphics.Color.parseColor(
+                    tokenStored ? "#15803D" : "#64748B"));
+        } catch (Exception e) {
+            tokenStored = false;
+            editingToken = true;
+            tokenStatus.setText("Anahtar okunamadı; yeniden kaydedin.");
+            tokenStatus.setTextColor(android.graphics.Color.parseColor("#B91C1C"));
         }
     }
 
-    private boolean isServiceRunning(Class<?> serviceClass) {
-        ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-        for (ActivityManager.RunningServiceInfo service : manager.getRunningServices(Integer.MAX_VALUE)) {
-            if (serviceClass.getName().equals(service.service.getClassName())) {
-                return true;
-            }
+    private void saveToken() {
+        if (GPSService.isRunning()) return;
+        String token = tokenInput.getText().toString().trim();
+        if (!GpsTokenStore.valid(token)) {
+            tokenInput.setError("Geçerli cihaz anahtarı girin.");
+            return;
         }
-        return false;
-    }
-
-    private void checkAndStartService() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (hasFineLocationPermission()) {
-                if (hasBackgroundLocationPermission()) {
-                    if (Build.VERSION.SDK_INT >= 34 && !hasForegroundLocationPermission()) {
-                        requestForegroundLocationPermission();
-                        return;
-                    }
-                    startGPSServiceIfValid();
-                } else {
-                    showPermissionSettingsDialog();
-                }
-            } else {
-                ActivityCompat.requestPermissions(this,
-                        new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
-                        LOCATION_PERMISSION_REQUEST_CODE);
-            }
-        } else {
-            if (hasFineLocationPermission()) {
-                startGPSServiceIfValid();
-            } else {
-                ActivityCompat.requestPermissions(this,
-                        new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
-                        LOCATION_PERMISSION_REQUEST_CODE);
-            }
+        try {
+            GpsTokenStore.save(this, isLocalTest(), token);
+            tokenInput.setText("");
+            editingToken = false;
+            updateTokenStatus();
+            render();
+            Toast.makeText(this, "Cihaz anahtarı güvenli şekilde kaydedildi.", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Anahtar kaydedilemedi.", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private void startGPSServiceIfValid() {
-        String deviceName = deviceNameInput.getText().toString().trim();
-        String emailName = emailNameInput.getText().toString().trim();
+    private void startTracking() {
+        if (GPSService.isRunning()) return;
 
-        if (deviceName.isEmpty() || emailName.isEmpty()) {
-            permissionStatus.setText("⚠ Lütfen cihaz adı ve e-posta girin!");
+        try {
+            if (GpsTokenStore.read(this, isLocalTest()) == null) {
+                Toast.makeText(this, "Önce cihaz anahtarını kaydedin.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Cihaz anahtarı okunamadı.", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        prefs.edit()
-                .putString(KEY_DEVICE_NAME, deviceName)
-                .putString(KEY_EMAIL_NAME, emailName)
-                .apply();
+        if (!hasLocationPermission()) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, 1001);
+            return;
+        }
+        if (!hasNotificationPermission()) {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1002);
+            } else {
+                Toast.makeText(this, "Uygulama bildirimlerini açın.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
 
-        Intent serviceIntent = new Intent(this, GPSService.class);
-        serviceIntent.putExtra("device_name", deviceName);
-        serviceIntent.putExtra("email_name", emailName);
-        startService(serviceIntent);
-
-        Log.d("GPSService", "Servis Başlatıldı");
-        Toast.makeText(this, "GPS servisi başlatıldı", Toast.LENGTH_SHORT).show();
+        // Yalnızca görünür ekrandaki kullanıcı eylemi ile başlatılır.
+        try {
+            GPSService.markStarting();
+            startForegroundService(new Intent(this, GPSService.class)
+                    .setAction(GPSService.ACTION_START)
+                    .putExtra(GPSService.EXTRA_LOCAL_TEST, isLocalTest()));
+        } catch (RuntimeException e) {
+            GPSService.markStartFailed();
+        }
+        render();
     }
 
-    private boolean hasFineLocationPermission() {
-        return ActivityCompat.checkSelfPermission(this,
-                Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    private void render() {
+        boolean running = GPSService.isRunning();
+        statusText.setText(GPSService.getStatus());
+        permissionStatus.setText("Kesin konum: " + (hasLocationPermission() ? "İzinli" : "İzin gerekli")
+                + "\nBildirimler: " + (hasNotificationPermission() ? "İzinli" : "İzin gerekli"));
+        boolean showEditor = !running && (editingToken || !tokenStored);
+        tokenInput.setVisibility(showEditor ? View.VISIBLE : View.GONE);
+        saveButton.setVisibility(showEditor ? View.VISIBLE : View.GONE);
+        changeTokenButton.setVisibility(tokenStored && !running ? View.VISIBLE : View.GONE);
+        changeTokenButton.setText(editingToken ? "Vazgeç" : "Anahtarı değiştir");
+        startButton.setEnabled(!running && tokenStored && !editingToken);
+        stopButton.setEnabled(running);
+        saveButton.setEnabled(!running);
+        tokenInput.setEnabled(!running);
+        localTest.setEnabled(!running);
     }
 
-    private boolean hasBackgroundLocationPermission() {
-        return ActivityCompat.checkSelfPermission(this,
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    @Override protected void onResume() {
+        super.onResume();
+        updateTokenStatus();
+        handler.removeCallbacks(refresh);
+        handler.post(refresh);
     }
 
-    private boolean hasForegroundLocationPermission() {
-        return ActivityCompat.checkSelfPermission(this,
-                Manifest.permission.FOREGROUND_SERVICE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void requestForegroundLocationPermission() {
-        ActivityCompat.requestPermissions(this,
-                new String[]{Manifest.permission.FOREGROUND_SERVICE_LOCATION},
-                LOCATION_PERMISSION_REQUEST_CODE);
+    @Override protected void onPause() {
+        handler.removeCallbacks(refresh);
+        super.onPause();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
-                                           @NonNull int[] grantResults) {
+            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        updatePermissionStatus();
-        if (requestCode == LOCATION_PERMISSION_REQUEST_CODE) {
-            if (hasFineLocationPermission()) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    if (!hasBackgroundLocationPermission()) {
-                        showPermissionSettingsDialog();
-                        return;
-                    }
-                    if (Build.VERSION.SDK_INT >= 34 && !hasForegroundLocationPermission()) {
-                        requestForegroundLocationPermission();
-                        return;
-                    }
-                }
-                startGPSServiceIfValid();
-            } else {
-                Log.e("GPSService", "Fine Location reddedildi");
-            }
-        }
-    }
-
-    private void updatePermissionStatus() {
-        StringBuilder sb = new StringBuilder("İzin Durumu:\n");
-        if (hasFineLocationPermission()) sb.append("✓ Fine Location\n");
-        else sb.append("✗ Fine Location\n");
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (hasBackgroundLocationPermission()) sb.append("✓ Background Location\n");
-            else sb.append("✗ Background Location\n");
-        }
-        if (Build.VERSION.SDK_INT >= 34) {
-            if (hasForegroundLocationPermission()) sb.append("✓ Foreground Service Location\n");
-            else sb.append("✗ Foreground Service Location\n");
-        }
-        if (permissionStatus != null) {
-            permissionStatus.setText(sb.toString());
-        }
-    }
-
-    private void showPermissionSettingsDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Gerekli İzinler ve Ayarlar")
-                .setMessage("Bu uygulamanın arka planda doğru şekilde çalışabilmesi için aşağıdaki ayarları yapmanız gerekmektedir:\n\n"
-                        + "1. 'Ayarları Aç' butonuna tıklayın\n"
-                        + "2. Açılan ekranda 'İzinler' bölümüne girin\n"
-                        + "3. 'Konum' seçeneğine dokunun\n"
-                        + "4. 'Her zaman izin ver' seçeneğini seçin\n\n"
-                        + "5. Pil > Pil optimizasyonu > Arka plan etkinliği → 'Sınırsız' seçeneğini seçin")
-                .setPositiveButton("Ayarları Aç", (dialog, which) -> {
-                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                    intent.setData(Uri.parse("package:" + getPackageName()));
-                    startActivity(intent);
-                })
-                .setNegativeButton("İptal", null)
-                .show();
-    }
-
-    private boolean isAutoStartAvailable() {
-        try {
-            Intent intent = new Intent();
-            intent.setComponent(new ComponentName("com.miui.securitycenter",
-                    "com.miui.permcenter.autostart.AutoStartManagementActivity"));
-            startActivity(intent);
-            List<ResolveInfo> list = getPackageManager().queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
-            return list != null && list.size() > 0;
-        } catch (Exception e) {
-            return false;
-        }
+        render();
+        Toast.makeText(this, "İzin durumunu kontrol edip Takibi Başlat'a dokunun.", Toast.LENGTH_SHORT).show();
     }
 }

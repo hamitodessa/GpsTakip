@@ -1,205 +1,204 @@
 package com.hamit;
 
-// package ...;
-
-// package ...
-
 import android.Manifest;
-import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
-import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
-import android.os.Build;
+import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.SystemClock;
 
 import androidx.annotation.Nullable;
-import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.time.ZoneId;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public class GPSService extends Service {
+    public static final String ACTION_START = "com.hamit.gps.START";
+    public static final String ACTION_STOP = "com.hamit.gps.STOP";
+    public static final String EXTRA_LOCAL_TEST = "local_test";
+    public static final String CHANNEL_ID = "gps_service_channel";
+    private static final int NOTIFICATION_ID = 1;
+    private static volatile boolean running;
+    private static volatile boolean starting;
+    private static volatile String status = "Takip kapalı";
 
-    private static final String CHANNEL_ID = "gps_service_channel";
-    private static volatile boolean isRunning = false;
-
+    private volatile boolean active;
     private LocationManager locationManager;
     private LocationListener locationListener;
+    private HandlerThread locationThread;
+    private ScheduledExecutorService uploader;
+    private long startedNanos;
 
-    private String fileName;
-    private static final List<String> logBuffer = new CopyOnWriteArrayList<>();
-    private final AtomicBoolean isUploading = new AtomicBoolean(false);
-
-    @Override
-    public void onCreate() {
-        super.onCreate();
-
-        if (isRunning) {
-            LogUtils.logToFile(this, "GPSService", "Zaten çalışıyor, stopSelf()");
-            stopSelf();
-            return;
-        }
-        isRunning = true;
-
-        createNotificationChannel();
-        Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("GPS Takip Aktif")
-                .setContentText("Konum verisi toplanıyor…")
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build();
-
-        // 3. parametresiz çağrı: compileSdk bağımsız, güvenli
-        startForeground(1, notification);
-
-        LogUtils.logToFile(this, "GPSService", "onCreate tamam");
-    }
+    public static boolean isRunning() { return running || starting; }
+    public static String getStatus() { return status; }
+    public static void markStarting() { starting = true; status = "Takip başlatılıyor…"; }
+    public static void markStartFailed() { starting = false; status = "Takip başlatılamadı"; }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        LogUtils.logToFile(this, "GPSService", "onStartCommand çağrıldı");
-
-        // Direct Boot için device-protected storage
-        Context dpCtx = getApplicationContext().createDeviceProtectedStorageContext();
-        try { dpCtx.moveSharedPreferencesFrom(getApplicationContext(), "GPSPrefs"); } catch (Exception ignore) {}
-        SharedPreferences prefs = dpCtx.getSharedPreferences("GPSPrefs", MODE_PRIVATE);
-
-        String cachedDeviceName = (intent != null) ? intent.getStringExtra("device_name") : null;
-        if (cachedDeviceName == null || cachedDeviceName.trim().isEmpty()) {
-            cachedDeviceName = prefs.getString("device_name", "");
-        }
-        String cachedEmail = (intent != null) ? intent.getStringExtra("email_name") : null;
-        if (cachedEmail == null || cachedEmail.trim().isEmpty()) {
-            cachedEmail = prefs.getString("email_name", "");
-        }
-
-        if (cachedDeviceName == null || cachedDeviceName.trim().isEmpty()
-                || cachedEmail == null || cachedEmail.trim().isEmpty()) {
-            LogUtils.logToFile(this, "GPSService", "device_name veya email_name boş → stopSelf()");
-            stopSelf();
+        String action = intent == null ? null : intent.getAction();
+        if (ACTION_STOP.equals(action)) {
+            stopTracking("Takip kapalı");
             return START_NOT_STICKY;
         }
-
-        cachedDeviceName = cachedDeviceName.replaceAll("[^a-zA-Z0-9_-]", "_");
-        cachedEmail = cachedEmail.replaceAll("[^a-zA-Z0-9@._-]", "_");
-        fileName = cachedEmail + "_" + cachedDeviceName + "_log.txt";
+        if (!ACTION_START.equals(action)) {
+            if (!active) stopTracking("Takip kapalı");
+            return START_NOT_STICKY;
+        }
+        if (active) return START_NOT_STICKY;
 
         try {
-            locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-            locationListener = new LocationListener() {
-                @Override public void onLocationChanged(Location location) { handleNewLocation(location); }
-                @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) {}
-                @Override public void onProviderEnabled(String provider) {}
-                @Override public void onProviderDisabled(String provider) {}
-            };
-
-            if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                LogUtils.logToFile(this, "GPSService", "Konum izni yok → stopSelf()");
-                stopSelf();
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                    != PackageManager.PERMISSION_GRANTED || !NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                stopTracking("Konum ve bildirim izinleri gerekli");
                 return START_NOT_STICKY;
             }
 
-            // Son bilinen lokasyon varsa hemen işle
-            Location lastKnown = null;
-            try { lastKnown = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER); } catch (Exception ignore) {}
-            if (lastKnown != null) handleNewLocation(lastKnown);
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL_ID,
+                    "Aktif GPS takibi", NotificationManager.IMPORTANCE_LOW));
+            if (manager.getNotificationChannel(CHANNEL_ID).getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                stopTracking("GPS bildirim kanalı kapalı");
+                return START_NOT_STICKY;
+            }
 
-            // 15 sn / 0 m
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000, 0, locationListener);
-            LogUtils.logToFile(this, "GPSService", "requestLocationUpdates(GPS, 15000ms, 0m)");
-        } catch (Exception e) {
-            LogUtils.logToFile(this, "GPSService", "onStartCommand hata: " + e);
-            stopSelf();
-            return START_NOT_STICKY;
-        }
+            PendingIntent stop = PendingIntent.getService(this, 1,
+                    new Intent(this, GPSService.class).setAction(ACTION_STOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        return START_STICKY;
-    }
+            startForeground(NOTIFICATION_ID, new NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                    .setContentTitle("OBS GPS: Takip açık")
+                    .setContentText("Konumlar yetkili sunucuya gönderiliyor")
+                    .setContentIntent(open)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Takibi durdur", stop)
+                    .build());
 
-    private void handleNewLocation(Location location) {
-        String datetime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"));
-        String log = datetime + "," + location.getLatitude() + "," + location.getLongitude();
-        logBuffer.add(log);
+            final boolean localTest = intent.getBooleanExtra(EXTRA_LOCAL_TEST, false);
+            final String token = GpsTokenStore.read(this, localTest);
+            if (token == null) {
+                stopTracking("Cihaz anahtarı gerekli");
+                return START_NOT_STICKY;
+            }
 
-        LogUtils.logToFile(this, "GPSService", "Yeni lokasyon: " + log);
+            locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (locationManager == null || !locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                stopTracking("GPS konumu kapalı");
+                return START_NOT_STICKY;
+            }
+            startedNanos = SystemClock.elapsedRealtimeNanos();
+            active = true;
+            running = true;
+            starting = false;
+            status = "Takip açık · GPS bekleniyor";
 
-        // Aynı anda tek upload thread'i
-        if (isUploading.compareAndSet(false, true)) {
-            new Thread(() -> {
-                try {
-                    List<String> sortedLogs = new java.util.ArrayList<>(logBuffer);
-                    Collections.sort(sortedLogs);
-                    logBuffer.removeAll(sortedLogs);
-
-                    int ok = 0, fail = 0;
-                    for (String entry : sortedLogs) {
-                        boolean success = false;
-                        try {
-                            success = FtpUploadHelper.uploadToFTP(fileName, entry);
-                        } catch (Exception ex) {
-                            LogUtils.logToFile(getApplicationContext(), "GPSService", "FTP upload ex: " + ex);
-                        }
-                        if (!success) {
-                            try {
-                                CachedLogHelper.cacheLogLocally(getApplicationContext(), entry);
-                                fail++;
-                            } catch (Exception ce) {
-                                LogUtils.logToFile(getApplicationContext(), "GPSService", "Cache hata: " + ce);
-                            }
-                        } else {
-                            ok++;
-                        }
-                    }
+            locationThread = new HandlerThread("gps-location");
+            locationThread.start();
+            locationListener = new LocationListener() {
+                @Override public void onLocationChanged(Location location) {
+                    if (!active || location.getElapsedRealtimeNanos() < startedNanos) return;
                     try {
-                        CachedLogHelper.sendCachedLogs(getApplicationContext(), fileName);
-                    } catch (Exception ex) {
-                        LogUtils.logToFile(getApplicationContext(), "GPSService", "sendCachedLogs hata: " + ex);
+                        GpsQueue queue = new GpsQueue(getApplicationContext());
+                        try {
+                            queue.enqueue(token, localTest,
+                                    LocalDateTime.ofInstant(Instant.ofEpochMilli(location.getTime()), ZoneId.systemDefault()),
+                                    location.getLatitude(), location.getLongitude());
+                            status = "Takip açık · Gönderim bekleyen: " + queue.pendingCount(token, localTest);
+                        } finally {
+                            queue.close();
+                        }
+                    } catch (RuntimeException e) {
+                        status = "Yerel GPS kaydı başarısız";
+                        stopTracking(status);
                     }
-
-                    LogUtils.logToFile(getApplicationContext(), "GPSService",
-                            "Upload bitti. OK=" + ok + " FAIL=" + fail + " bufferSize=" + logBuffer.size());
-                } finally {
-                    isUploading.set(false);
                 }
-            }, "gps-uploader").start();
+                @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) {}
+                @Override public void onProviderEnabled(String provider) {}
+                @Override public void onProviderDisabled(String provider) {
+                    stopTracking("GPS kapatıldı");
+                }
+            };
+
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000, 0,
+                    locationListener, locationThread.getLooper());
+
+            uploader = Executors.newSingleThreadScheduledExecutor();
+            uploader.scheduleWithFixedDelay(() -> {
+                if (!active) return;
+                GpsQueue queue = new GpsQueue(getApplicationContext());
+                try {
+                    for (int i = 0; i < 3 && active; i++) {
+                        GpsApiClient.Result result = queue.flushBatch(token, localTest);
+                        if (!active) break;
+                        if (result == GpsApiClient.Result.UNAUTHORIZED) {
+                            stopTracking("Cihaz anahtarı reddedildi");
+                            break;
+                        }
+                        if (result == GpsApiClient.Result.INVALID) {
+                            stopTracking("GPS verisi sunucu tarafından reddedildi");
+                            break;
+                        }
+                        if (result == GpsApiClient.Result.RETRY) {
+                            status = "Takip açık · Çevrimdışı, kayıtlar saklanıyor";
+                            break;
+                        }
+                        if (result == GpsApiClient.Result.EMPTY) break;
+                        status = "Takip açık · Gönderim bekleyen: " + queue.pendingCount(token, localTest);
+                    }
+                } catch (RuntimeException e) {
+                    if (active) stopTracking("GPS kuyruğu okunamadı");
+                } finally {
+                    queue.close();
+                }
+            }, 0, 15, TimeUnit.SECONDS);
+
+        } catch (Exception e) {
+            stopTracking("Takip başlatılamadı; izinleri ve GPS'i kontrol edin");
         }
+        return START_NOT_STICKY;
     }
 
-    private void createNotificationChannel() {
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager == null) return;
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID, "GPS Servis Kanalı", NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("Konum servisi bildirimi");
-        manager.createNotificationChannel(channel);
+    private void stopTracking(String message) {
+        active = false;
+        running = false;
+        starting = false;
+        status = message;
+        stopSelf();
     }
 
     @Override
     public void onDestroy() {
+        active = false;
+        running = false;
+        starting = false;
+        if (status.startsWith("Takip açık") || status.startsWith("Takip başlatılıyor")) status = "Takip kapalı";
+        if (locationManager != null && locationListener != null) {
+            try { locationManager.removeUpdates(locationListener); } catch (RuntimeException ignored) {}
+        }
+        if (locationThread != null) locationThread.quitSafely();
+        if (uploader != null) uploader.shutdownNow();
+        stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
-        try {
-            if (locationManager != null && locationListener != null) {
-                locationManager.removeUpdates(locationListener);
-            }
-        } catch (Exception ignore) {}
-
-        isRunning = false;
-        LogUtils.logToFile(this, "GPSService", "Servis durduruldu");
     }
 
     @Nullable
-    @Override
-    public IBinder onBind(Intent intent) { return null; }
+    @Override public IBinder onBind(Intent intent) { return null; }
 }
