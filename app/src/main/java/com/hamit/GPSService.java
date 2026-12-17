@@ -18,6 +18,17 @@ import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.location.LocationManagerCompat;
+
+import com.google.android.gms.common.ConnectionResult;
+import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationAvailability;
+import com.google.android.gms.location.LocationCallback;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationResult;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -40,6 +51,8 @@ public class GPSService extends Service {
     private LocationManager locationManager;
     private LocationListener locationListener;
     private HandlerThread locationThread;
+    private FusedLocationProviderClient fusedClient;
+    private LocationCallback fusedCallback;
     private ScheduledExecutorService uploader;
     private long startedNanos;
 
@@ -100,45 +113,20 @@ public class GPSService extends Service {
             }
 
             locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-            if (locationManager == null || !locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                stopTracking("GPS konumu kapalı");
+            if (locationManager == null || !LocationManagerCompat.isLocationEnabled(locationManager)) {
+                stopTracking("Cihaz konumu kapalı");
                 return START_NOT_STICKY;
             }
             startedNanos = SystemClock.elapsedRealtimeNanos();
             active = true;
             running = true;
             starting = false;
-            status = "Takip açık · GPS bekleniyor";
+            status = "Takip açık · Konum bekleniyor";
 
             locationThread = new HandlerThread("gps-location");
             locationThread.start();
-            locationListener = new LocationListener() {
-                @Override public void onLocationChanged(Location location) {
-                    if (!active || location.getElapsedRealtimeNanos() < startedNanos) return;
-                    try {
-                        GpsQueue queue = new GpsQueue(getApplicationContext());
-                        try {
-                            queue.enqueue(token, localTest,
-                                    LocalDateTime.ofInstant(Instant.ofEpochMilli(location.getTime()), ZoneId.systemDefault()),
-                                    location.getLatitude(), location.getLongitude());
-                            status = "Takip açık · Gönderim bekleyen: " + queue.pendingCount(token, localTest);
-                        } finally {
-                            queue.close();
-                        }
-                    } catch (RuntimeException e) {
-                        status = "Yerel GPS kaydı başarısız";
-                        stopTracking(status);
-                    }
-                }
-                @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) {}
-                @Override public void onProviderEnabled(String provider) {}
-                @Override public void onProviderDisabled(String provider) {
-                    stopTracking("GPS kapatıldı");
-                }
-            };
-
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000, 0,
-                    locationListener, locationThread.getLooper());
+            startLocationUpdates(token, localTest);
+            if (!active) return START_NOT_STICKY;
 
             uploader = Executors.newSingleThreadScheduledExecutor();
             uploader.scheduleWithFixedDelay(() -> {
@@ -176,6 +164,101 @@ public class GPSService extends Service {
         return START_NOT_STICKY;
     }
 
+    private void startLocationUpdates(String token, boolean localTest) {
+        if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)
+                != ConnectionResult.SUCCESS) {
+            startNativeGps(token, localTest);
+            return;
+        }
+
+        try {
+            fusedClient = LocationServices.getFusedLocationProviderClient(this);
+
+            LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
+                    .setMinUpdateIntervalMillis(15_000L)
+                    .setMaxUpdateAgeMillis(0L)
+                    .setWaitForAccurateLocation(false)
+                    .build();
+
+            fusedCallback = new LocationCallback() {
+                @Override public void onLocationResult(LocationResult result) {
+                    if (!active) return;
+                    for (Location location : result.getLocations()) {
+                        saveLocation(location, token, localTest);
+                    }
+                }
+
+                @Override public void onLocationAvailability(LocationAvailability availability) {
+                    if (active && !availability.isLocationAvailable()
+                            && !LocationManagerCompat.isLocationEnabled(locationManager)) {
+                        stopTracking("Cihaz konumu kapatıldı");
+                    }
+                }
+            };
+
+            // Başlatma ve durdurma kullanıcının kontrolünde kalır.
+            final FusedLocationProviderClient client = fusedClient;
+            final LocationCallback callback = fusedCallback;
+            client.requestLocationUpdates(request, callback, locationThread.getLooper())
+                    .addOnSuccessListener(unused -> {
+                        if (!active) client.removeLocationUpdates(callback);
+                    })
+                    .addOnFailureListener(error -> {
+                        client.removeLocationUpdates(callback);
+                        if (active) startNativeGps(token, localTest);
+                    });
+        } catch (RuntimeException e) {
+            if (fusedClient != null && fusedCallback != null) {
+                try { fusedClient.removeLocationUpdates(fusedCallback); } catch (RuntimeException ignored) {}
+            }
+            if (active) startNativeGps(token, localTest);
+        }
+    }
+
+    private void startNativeGps(String token, boolean localTest) {
+        if (!active || locationListener != null) return;
+        try {
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                stopTracking("GPS konumu kapalı");
+                return;
+            }
+
+            status = "Takip açık · GPS bekleniyor";
+            locationListener = new LocationListener() {
+                @Override public void onLocationChanged(Location location) {
+                    saveLocation(location, token, localTest);
+                }
+                @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) {}
+                @Override public void onProviderEnabled(String provider) {}
+                @Override public void onProviderDisabled(String provider) {
+                    stopTracking("GPS kapatıldı");
+                }
+            };
+
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000, 0,
+                    locationListener, locationThread.getLooper());
+        } catch (RuntimeException e) {
+            stopTracking("GPS başlatılamadı; izinleri kontrol edin");
+        }
+    }
+
+    private void saveLocation(Location location, String token, boolean localTest) {
+        if (!active || location == null || location.getElapsedRealtimeNanos() < startedNanos) return;
+        try {
+            GpsQueue queue = new GpsQueue(getApplicationContext());
+            try {
+                queue.enqueue(token, localTest,
+                        LocalDateTime.ofInstant(Instant.ofEpochMilli(location.getTime()), ZoneId.systemDefault()),
+                        location.getLatitude(), location.getLongitude());
+                if (active) status = "Takip açık · Gönderim bekleyen: " + queue.pendingCount(token, localTest);
+            } finally {
+                queue.close();
+            }
+        } catch (RuntimeException e) {
+            if (active) stopTracking("Yerel GPS kaydı başarısız");
+        }
+    }
+
     private void stopTracking(String message) {
         active = false;
         running = false;
@@ -190,6 +273,9 @@ public class GPSService extends Service {
         running = false;
         starting = false;
         if (status.startsWith("Takip açık") || status.startsWith("Takip başlatılıyor")) status = "Takip kapalı";
+        if (fusedClient != null && fusedCallback != null) {
+            try { fusedClient.removeLocationUpdates(fusedCallback); } catch (RuntimeException ignored) {}
+        }
         if (locationManager != null && locationListener != null) {
             try { locationManager.removeUpdates(locationListener); } catch (RuntimeException ignored) {}
         }
