@@ -173,13 +173,11 @@ public class GPSService extends Service {
 
         try {
             fusedClient = LocationServices.getFusedLocationProviderClient(this);
-
-            LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
-                    .setMinUpdateIntervalMillis(15_000L)
+            LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
+                    .setMinUpdateIntervalMillis(10_000L)
                     .setMaxUpdateAgeMillis(0L)
                     .setWaitForAccurateLocation(false)
                     .build();
-
             fusedCallback = new LocationCallback() {
                 @Override public void onLocationResult(LocationResult result) {
                     if (!active) return;
@@ -199,6 +197,11 @@ public class GPSService extends Service {
             // Başlatma ve durdurma kullanıcının kontrolünde kalır.
             final FusedLocationProviderClient client = fusedClient;
             final LocationCallback callback = fusedCallback;
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                    != PackageManager.PERMISSION_GRANTED) {
+                stopTracking("Konum izni gerekli");
+                return;
+            }
             client.requestLocationUpdates(request, callback, locationThread.getLooper())
                     .addOnSuccessListener(unused -> {
                         if (!active) client.removeLocationUpdates(callback);
@@ -234,8 +237,12 @@ public class GPSService extends Service {
                     stopTracking("GPS kapatıldı");
                 }
             };
-
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000, 0,
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                    != PackageManager.PERMISSION_GRANTED) {
+                stopTracking("Konum izni gerekli");
+                return;
+            }
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10_000, 0,
                     locationListener, locationThread.getLooper());
         } catch (RuntimeException e) {
             stopTracking("GPS başlatılamadı; izinleri kontrol edin");
