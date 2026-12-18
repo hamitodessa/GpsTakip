@@ -122,6 +122,7 @@ public class GPSService extends Service {
             running = true;
             starting = false;
             status = "Takip açık · Konum bekleniyor";
+            TrackingReminderReceiver.markActive(this);
 
             locationThread = new HandlerThread("gps-location");
             locationThread.start();
@@ -267,6 +268,7 @@ public class GPSService extends Service {
     }
 
     private void stopTracking(String message) {
+        TrackingReminderReceiver.markInactive(this);
         active = false;
         running = false;
         starting = false;

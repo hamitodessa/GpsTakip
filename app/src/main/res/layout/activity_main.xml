@@ -172,6 +172,18 @@
                         android:textSize="14sp"
                         android:lineSpacingExtra="4dp" />
 
+                    <CheckBox
+                        android:id="@+id/restartReminder"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:checked="false"
+                        android:saveEnabled="false"
+                        android:text="Telefon yeniden açıldığında takibi hatırlat"
+                        android:textColor="#334155"
+                        android:buttonTint="#2563EB" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnStart"
                         android:layout_width="match_parent"

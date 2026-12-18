@@ -23,7 +23,7 @@ import androidx.core.content.ContextCompat;
 public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private EditText tokenInput;
-    private CheckBox localTest;
+    private CheckBox localTest, restartReminder;
     private TextView statusText, permissionStatus, tokenStatus;
     private Button saveButton, changeTokenButton, startButton, stopButton, minimizeButton;
     private boolean tokenStored;
@@ -48,6 +48,7 @@ public class MainActivity extends AppCompatActivity {
 
         tokenInput = findViewById(R.id.tokenInput);
         localTest = findViewById(R.id.localTest);
+        restartReminder = findViewById(R.id.restartReminder);
         statusText = findViewById(R.id.statusText);
         permissionStatus = findViewById(R.id.permissionStatus);
         tokenStatus = findViewById(R.id.tokenStatus);
@@ -70,6 +71,10 @@ public class MainActivity extends AppCompatActivity {
             render();
         });
 
+        restartReminder.setChecked(TrackingReminderReceiver.isEnabled(this));
+        restartReminder.setOnCheckedChangeListener((view, checked) ->
+                TrackingReminderReceiver.setEnabled(this, checked));
+
         saveButton.setOnClickListener(view -> saveToken());
         changeTokenButton.setOnClickListener(view -> {
             if (GPSService.isRunning() || !tokenStored) return;
@@ -79,6 +84,7 @@ public class MainActivity extends AppCompatActivity {
         });
         startButton.setOnClickListener(view -> startTracking());
         stopButton.setOnClickListener(view -> {
+            TrackingReminderReceiver.markInactive(this);
             stopService(new Intent(this, GPSService.class));
             render();
         });
@@ -197,6 +203,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        TrackingReminderReceiver.cancel(this);
         updateTokenStatus();
         handler.removeCallbacks(refresh);
         handler.post(refresh);
