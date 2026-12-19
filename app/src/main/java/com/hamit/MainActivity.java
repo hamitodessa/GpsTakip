@@ -17,10 +17,14 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 public class MainActivity extends AppCompatActivity {
+    private static final String[] THEME_LABELS = {"Sistem", "Açık", "Koyu"};
+    private static final int[] THEME_MODES = {AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+            AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES};
     private final Handler handler = new Handler(Looper.getMainLooper());
     private EditText tokenInput;
     private CheckBox localTest, restartReminder, bootResume;
@@ -38,13 +42,21 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        AppCompatDelegate.setDefaultNightMode(THEME_MODES[getThemeChoice()]);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
         var controller = androidx.core.view.WindowCompat
                 .getInsetsController(getWindow(), getWindow().getDecorView());
-        controller.setAppearanceLightStatusBars(true);
-        controller.setAppearanceLightNavigationBars(true);
+        boolean light = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        controller.setAppearanceLightStatusBars(light);
+        controller.setAppearanceLightNavigationBars(light);
+
+        Button themeButton = findViewById(R.id.btnTheme);
+        themeButton.setText("Tema: " + THEME_LABELS[getThemeChoice()]);
+        themeButton.setOnClickListener(view -> showThemeDialog(themeButton));
 
         tokenInput = findViewById(R.id.tokenInput);
         localTest = findViewById(R.id.localTest);
@@ -114,6 +126,25 @@ public class MainActivity extends AppCompatActivity {
         render();
     }
 
+    private int getThemeChoice() {
+        int choice = getSharedPreferences("gps_theme", MODE_PRIVATE).getInt("choice", 0);
+        return choice >= 0 && choice < THEME_MODES.length ? choice : 0;
+    }
+
+    private void showThemeDialog(Button themeButton) {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Tema seçimi")
+                .setSingleChoiceItems(THEME_LABELS, getThemeChoice(), (dialog, choice) -> {
+                    dialog.dismiss();
+                    if (choice == getThemeChoice()) return;
+                    getSharedPreferences("gps_theme", MODE_PRIVATE).edit().putInt("choice", choice).apply();
+                    themeButton.setText("Tema: " + THEME_LABELS[choice]);
+                    AppCompatDelegate.setDefaultNightMode(THEME_MODES[choice]);
+                })
+                .setNegativeButton("Kapat", null)
+                .show();
+    }
+
     private void showVehicleEvents() {
         String events = VehicleEventReceiver.getEvents(this);
         new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -148,13 +179,13 @@ public class MainActivity extends AppCompatActivity {
             if (!tokenStored) editingToken = true;
             tokenStatus.setText((isLocalTest() ? "Yerel test" : "OBS Sistem")
                     + (tokenStored ? " · Anahtar kayıtlı" : " · Anahtar gerekli"));
-            tokenStatus.setTextColor(android.graphics.Color.parseColor(
-                    tokenStored ? "#15803D" : "#64748B"));
+            tokenStatus.setTextColor(ContextCompat.getColor(this,
+                    tokenStored ? R.color.gps_success_text : R.color.gps_muted));
         } catch (Exception e) {
             tokenStored = false;
             editingToken = true;
             tokenStatus.setText("Anahtar okunamadı; yeniden kaydedin.");
-            tokenStatus.setTextColor(android.graphics.Color.parseColor("#B91C1C"));
+            tokenStatus.setTextColor(ContextCompat.getColor(this, R.color.gps_error_text));
         }
     }
 

@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F8FC"
+    android:background="@color/gps_background"
     android:fitsSystemWindows="true"
     android:fillViewport="true"
     android:clipToPadding="false">
@@ -25,21 +25,42 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="OBS GPS Takip"
-                android:textColor="#152236"
-                android:textSize="28sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="OBS GPS Takip"
+                    android:textColor="@color/gps_title"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTheme"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:minHeight="48dp"
+                    android:text="Tema: Sistem"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:textColor="@color/gps_secondary_text"
+                    app:backgroundTint="@color/gps_secondary_bg"
+                    app:cornerRadius="14dp" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/statusText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Takip kapalı"
-                android:textColor="#334155"
+                android:textColor="@color/gps_text"
                 android:textSize="16sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="20dp" />
@@ -47,10 +68,10 @@
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="#FFFFFF"
+                app:cardBackgroundColor="@color/gps_surface"
                 app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#E2E8F0"
+                app:strokeColor="@color/gps_border"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -63,7 +84,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Cihaz bağlantısı"
-                        android:textColor="#152236"
+                        android:textColor="@color/gps_title"
                         android:textSize="18sp"
                         android:textStyle="bold" />
 
@@ -73,7 +94,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:text="Anahtar gerekli"
-                        android:textColor="#64748B"
+                        android:textColor="@color/gps_muted"
                         android:textSize="14sp" />
 
                     <CheckBox
@@ -83,8 +104,8 @@
                         android:layout_marginTop="10dp"
                         android:minHeight="48dp"
                         android:text="Yerel test (USB / ADB)"
-                        android:textColor="#334155"
-                        android:buttonTint="#2563EB"
+                        android:textColor="@color/gps_text"
+                        android:buttonTint="@color/gps_check"
                         android:visibility="gone" />
 
                     <EditText
@@ -98,9 +119,9 @@
                         android:saveEnabled="false"
                         android:importantForAutofill="no"
                         android:singleLine="true"
-                        android:textColor="#152236"
-                        android:textColorHint="#64748B"
-                        android:backgroundTint="#94A3B8" />
+                        android:textColor="@color/gps_title"
+                        android:textColorHint="@color/gps_muted"
+                        android:backgroundTint="@color/gps_input_line" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSaveDeviceName"
@@ -110,8 +131,8 @@
                         android:minHeight="52dp"
                         android:text="Anahtarı kaydet"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFF"
-                        app:backgroundTint="#1D4ED8"
+                        android:textColor="@color/gps_button_on"
+                        app:backgroundTint="@color/gps_primary_button"
                         app:cornerRadius="14dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -122,9 +143,9 @@
                         android:minHeight="48dp"
                         android:text="Anahtarı değiştir"
                         android:textAllCaps="false"
-                        android:textColor="#1D4ED8"
+                        android:textColor="@color/gps_secondary_text"
                         android:visibility="gone"
-                        app:backgroundTint="#E8EFFD"
+                        app:backgroundTint="@color/gps_secondary_bg"
                         app:cornerRadius="14dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -133,10 +154,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                app:cardBackgroundColor="#FFFFFF"
+                app:cardBackgroundColor="@color/gps_surface"
                 app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#E2E8F0"
+                app:strokeColor="@color/gps_border"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -149,7 +170,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Konum takibi"
-                        android:textColor="#152236"
+                        android:textColor="@color/gps_title"
                         android:textStyle="bold"
                         android:textSize="18sp" />
 
@@ -158,7 +179,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="Takibi başlatınca konumunuz kaydedilir ve yetkili sunucuya gönderilir. Uygulama arka plandayken de devam eder; bildirimden veya bu ekrandan durdurabilirsiniz."
-                        android:textColor="#475569"
+                        android:textColor="@color/gps_body"
                         android:textSize="14sp"
                         android:lineSpacingExtra="3dp" />
 
@@ -168,7 +189,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
                         android:text="İzin durumu kontrol ediliyor…"
-                        android:textColor="#334155"
+                        android:textColor="@color/gps_text"
                         android:textSize="14sp"
                         android:lineSpacingExtra="4dp" />
 
@@ -181,8 +202,8 @@
                         android:checked="false"
                         android:saveEnabled="false"
                         android:text="Cihaz açıldığında veya araç olayı geldiğinde takibi hatırlat"
-                        android:textColor="#334155"
-                        android:buttonTint="#2563EB" />
+                        android:textColor="@color/gps_text"
+                        android:buttonTint="@color/gps_check" />
 
                     <CheckBox
                         android:id="@+id/bootResume"
@@ -192,8 +213,8 @@
                         android:checked="false"
                         android:saveEnabled="false"
                         android:text="Yeniden açılışta aktif takibe otomatik devam et"
-                        android:textColor="#334155"
-                        android:buttonTint="#2563EB" />
+                        android:textColor="@color/gps_text"
+                        android:buttonTint="@color/gps_check" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnVehicleEvents"
@@ -203,8 +224,8 @@
                         android:minHeight="48dp"
                         android:text="Araç olayları (test)"
                         android:textAllCaps="false"
-                        android:textColor="#1D4ED8"
-                        app:backgroundTint="#E8EFFD"
+                        android:textColor="@color/gps_secondary_text"
+                        app:backgroundTint="@color/gps_secondary_bg"
                         app:cornerRadius="14dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -215,8 +236,8 @@
                         android:minHeight="52dp"
                         android:text="Takibi başlat"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFF"
-                        app:backgroundTint="#15803D"
+                        android:textColor="@color/gps_button_on"
+                        app:backgroundTint="@color/gps_start_bg"
                         app:cornerRadius="14dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -226,9 +247,9 @@
                         android:layout_marginTop="8dp"
                         android:minHeight="52dp"
                         android:text="Takibi durdur"
-                        android:textColor="#B91C1C"
+                        android:textColor="@color/gps_error_text"
                         android:textAllCaps="false"
-                        app:backgroundTint="#FEE2E2"
+                        app:backgroundTint="@color/gps_stop_bg"
                         app:cornerRadius="14dp" />
 
                 </LinearLayout>
@@ -241,9 +262,9 @@
                 android:layout_marginTop="18dp"
                 android:minHeight="52dp"
                 android:text="Arka plana al"
-                android:textColor="#1D4ED8"
+                android:textColor="@color/gps_secondary_text"
                 android:textAllCaps="false"
-                app:backgroundTint="#E8EFFD"
+                app:backgroundTint="@color/gps_secondary_bg"
                 app:cornerRadius="14dp" />
 
         </LinearLayout>

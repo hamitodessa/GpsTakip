@@ -1,8 +1,21 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Base.Theme.GpsTakip" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+        <item name="colorPrimary">@color/gps_theme_primary</item>
+        <item name="colorOnPrimary">@color/gps_theme_on_primary</item>
+        <item name="colorSecondary">@color/gps_theme_primary</item>
+        <item name="colorOnSecondary">@color/gps_theme_on_primary</item>
+        <item name="colorSurface">@color/gps_surface</item>
+        <item name="colorOnSurface">@color/gps_title</item>
+        <item name="colorSurfaceVariant">@color/gps_secondary_bg</item>
+        <item name="colorOnSurfaceVariant">@color/gps_body</item>
+        <item name="colorOutline">@color/gps_input_line</item>
+        <item name="colorError">@color/gps_error_text</item>
+        <item name="android:windowBackground">@color/gps_background</item>
+        <item name="android:statusBarColor">@color/gps_background</item>
+        <item name="android:navigationBarColor">@color/gps_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 
     <style name="Theme.GpsTakip" parent="Base.Theme.GpsTakip" />

@@ -2,4 +2,23 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="gps_background">#F5F8FC</color>
+    <color name="gps_surface">#FFFFFF</color>
+    <color name="gps_title">#152236</color>
+    <color name="gps_text">#334155</color>
+    <color name="gps_body">#475569</color>
+    <color name="gps_muted">#64748B</color>
+    <color name="gps_border">#E2E8F0</color>
+    <color name="gps_input_line">#94A3B8</color>
+    <color name="gps_check">#2563EB</color>
+    <color name="gps_primary_button">#1D4ED8</color>
+    <color name="gps_button_on">#FFFFFF</color>
+    <color name="gps_secondary_text">#1D4ED8</color>
+    <color name="gps_secondary_bg">#E8EFFD</color>
+    <color name="gps_start_bg">#15803D</color>
+    <color name="gps_success_text">#15803D</color>
+    <color name="gps_error_text">#B91C1C</color>
+    <color name="gps_stop_bg">#FEE2E2</color>
+    <color name="gps_theme_primary">#1D4ED8</color>
+    <color name="gps_theme_on_primary">#FFFFFF</color>
 </resources>
