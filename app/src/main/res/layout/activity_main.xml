@@ -180,9 +180,32 @@
                         android:minHeight="48dp"
                         android:checked="false"
                         android:saveEnabled="false"
-                        android:text="Telefon yeniden açıldığında takibi hatırlat"
+                        android:text="Cihaz açıldığında veya araç olayı geldiğinde takibi hatırlat"
                         android:textColor="#334155"
                         android:buttonTint="#2563EB" />
+
+                    <CheckBox
+                        android:id="@+id/bootResume"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:checked="false"
+                        android:saveEnabled="false"
+                        android:text="Yeniden açılışta aktif takibe otomatik devam et"
+                        android:textColor="#334155"
+                        android:buttonTint="#2563EB" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnVehicleEvents"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:text="Araç olayları (test)"
+                        android:textAllCaps="false"
+                        android:textColor="#1D4ED8"
+                        app:backgroundTint="#E8EFFD"
+                        app:cornerRadius="14dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnStart"

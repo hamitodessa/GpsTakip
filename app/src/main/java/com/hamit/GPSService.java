@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 
 public class GPSService extends Service {
     public static final String ACTION_START = "com.hamit.gps.START";
+    public static final String ACTION_BOOT_RESUME = "com.hamit.gps.BOOT_RESUME";
     public static final String ACTION_STOP = "com.hamit.gps.STOP";
     public static final String EXTRA_LOCAL_TEST = "local_test";
     public static final String CHANNEL_ID = "gps_service_channel";
@@ -68,11 +69,16 @@ public class GPSService extends Service {
             stopTracking("Takip kapalı");
             return START_NOT_STICKY;
         }
-        if (!ACTION_START.equals(action)) {
+        final boolean bootResume = ACTION_BOOT_RESUME.equals(action);
+        if (!ACTION_START.equals(action) && !bootResume) {
             if (!active) stopTracking("Takip kapalı");
             return START_NOT_STICKY;
         }
         if (active) return START_NOT_STICKY;
+        if (bootResume && !VehicleEventReceiver.canResume(this)) {
+            stopTracking("Otomatik devam için izin gerekli");
+            return START_NOT_STICKY;
+        }
 
         try {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -98,7 +104,8 @@ public class GPSService extends Service {
             startForeground(NOTIFICATION_ID, new NotificationCompat.Builder(this, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                     .setContentTitle("OBS GPS: Takip açık")
-                    .setContentText("Konumlar yetkili sunucuya gönderiliyor")
+                    .setContentText(bootResume ? "Cihaz yeniden açıldı; GPS takibi devam ediyor"
+                            : "Konumlar yetkili sunucuya gönderiliyor")
                     .setContentIntent(open)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
@@ -122,16 +129,29 @@ public class GPSService extends Service {
             running = true;
             starting = false;
             status = "Takip açık · Konum bekleniyor";
-            TrackingReminderReceiver.markActive(this);
+            VehicleEventReceiver.markActive(this);
 
             locationThread = new HandlerThread("gps-location");
             locationThread.start();
             startLocationUpdates(token, localTest);
             if (!active) return START_NOT_STICKY;
+            if (bootResume) VehicleEventReceiver.markBootResumed(this);
+            else VehicleEventReceiver.armAfterManualStart(this, localTest);
 
             uploader = Executors.newSingleThreadScheduledExecutor();
             uploader.scheduleWithFixedDelay(() -> {
                 if (!active) return;
+                NotificationManager notificationManager = getSystemService(NotificationManager.class);
+                NotificationChannel channel = notificationManager == null ? null : notificationManager.getNotificationChannel(CHANNEL_ID);
+                if (!NotificationManagerCompat.from(this).areNotificationsEnabled() || channel == null
+                        || channel.getImportance() == NotificationManager.IMPORTANCE_NONE
+                        || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    stopTracking("Konum veya bildirim izni kapatıldı");
+                    return;
+                }
+                if (VehicleEventReceiver.isBootArmed(this) && !VehicleEventReceiver.hasBackgroundLocation(this))
+                    VehicleEventReceiver.disarmBoot(this);
                 GpsQueue queue = new GpsQueue(getApplicationContext());
                 try {
                     for (int i = 0; i < 3 && active; i++) {
@@ -268,7 +288,7 @@ public class GPSService extends Service {
     }
 
     private void stopTracking(String message) {
-        TrackingReminderReceiver.markInactive(this);
+        VehicleEventReceiver.markInactive(this);
         active = false;
         running = false;
         starting = false;

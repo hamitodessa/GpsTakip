@@ -23,7 +23,7 @@ import androidx.core.content.ContextCompat;
 public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private EditText tokenInput;
-    private CheckBox localTest, restartReminder;
+    private CheckBox localTest, restartReminder, bootResume;
     private TextView statusText, permissionStatus, tokenStatus;
     private Button saveButton, changeTokenButton, startButton, stopButton, minimizeButton;
     private boolean tokenStored;
@@ -49,6 +49,7 @@ public class MainActivity extends AppCompatActivity {
         tokenInput = findViewById(R.id.tokenInput);
         localTest = findViewById(R.id.localTest);
         restartReminder = findViewById(R.id.restartReminder);
+        bootResume = findViewById(R.id.bootResume);
         statusText = findViewById(R.id.statusText);
         permissionStatus = findViewById(R.id.permissionStatus);
         tokenStatus = findViewById(R.id.tokenStatus);
@@ -64,6 +65,7 @@ public class MainActivity extends AppCompatActivity {
         else localTest.setChecked(getPreferences(MODE_PRIVATE).getBoolean("localTest", false));
 
         localTest.setOnCheckedChangeListener((view, checked) -> {
+            VehicleEventReceiver.disarmBoot(this);
             getPreferences(MODE_PRIVATE).edit().putBoolean("localTest", checked).apply();
             tokenInput.setText("");
             editingToken = false;
@@ -71,10 +73,28 @@ public class MainActivity extends AppCompatActivity {
             render();
         });
 
-        restartReminder.setChecked(TrackingReminderReceiver.isEnabled(this));
+        restartReminder.setChecked(VehicleEventReceiver.isEnabled(this));
         restartReminder.setOnCheckedChangeListener((view, checked) ->
-                TrackingReminderReceiver.setEnabled(this, checked));
+                VehicleEventReceiver.setEnabled(this, checked));
 
+        bootResume.setChecked(VehicleEventReceiver.isBootEnabled(this));
+        bootResume.setOnCheckedChangeListener((view, checked) -> {
+            if (checked) {
+                new androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Yeniden açılışta otomatik devam")
+                        .setMessage("Bu seçenek cihaz yeniden açıldığında önceki aktif GPS oturumunu devam ettirir. Konumlar OBS Sistem'e gönderilir ve takip bildirimi görünür. Yalnızca kendi cihazınızda veya açık rıza ile etkinleştirin. Etkinleştirdikten sonra takibi elle başlatmalısınız.")
+                        .setPositiveButton("Onaylıyorum", (dialog, which) -> {
+                            VehicleEventReceiver.setBootEnabled(this, true);
+                            render();
+                        })
+                        .setNegativeButton("Vazgeç", (dialog, which) -> bootResume.setChecked(false))
+                        .setOnCancelListener(dialog -> bootResume.setChecked(false))
+                        .show();
+            } else VehicleEventReceiver.setBootEnabled(this, false);
+            render();
+        });
+
+        findViewById(R.id.btnVehicleEvents).setOnClickListener(view -> showVehicleEvents());
         saveButton.setOnClickListener(view -> saveToken());
         changeTokenButton.setOnClickListener(view -> {
             if (GPSService.isRunning() || !tokenStored) return;
@@ -84,7 +104,7 @@ public class MainActivity extends AppCompatActivity {
         });
         startButton.setOnClickListener(view -> startTracking());
         stopButton.setOnClickListener(view -> {
-            TrackingReminderReceiver.markInactive(this);
+            VehicleEventReceiver.markInactive(this);
             stopService(new Intent(this, GPSService.class));
             render();
         });
@@ -92,6 +112,19 @@ public class MainActivity extends AppCompatActivity {
 
         updateTokenStatus();
         render();
+    }
+
+    private void showVehicleEvents() {
+        String events = VehicleEventReceiver.getEvents(this);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Araç olayları")
+                .setMessage(events.isEmpty() ? "Henüz olay kaydı yok. Hatırlatmayı açıp cihazı test edin." : events)
+                .setPositiveButton("Kapat", null)
+                .setNeutralButton("Kopyala", (dialog, which) -> {
+                    android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+                    if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Araç olayları", events));
+                })
+                .show();
     }
 
     private boolean isLocalTest() {
@@ -133,6 +166,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         try {
+            VehicleEventReceiver.disarmBoot(this);
             GpsTokenStore.save(this, isLocalTest(), token);
             tokenInput.setText("");
             editingToken = false;
@@ -172,7 +206,21 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        // Yalnızca görünür ekrandaki kullanıcı eylemi ile başlatılır.
+        if (VehicleEventReceiver.isBootEnabled(this) && !isLocalTest()
+                && !VehicleEventReceiver.hasBackgroundLocation(this)) {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Arka plan konum izni")
+                    .setMessage("Otomatik devam için İzinler > Konum > Her zaman izin ver seçeneğini açın. İstemiyorsanız otomatik devam seçeneğini kapatarak normal takibi başlatabilirsiniz.")
+                    .setPositiveButton("Ayarları aç", (dialog, which) -> {
+                        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    })
+                    .setNegativeButton("Vazgeç", null)
+                    .show();
+            return;
+        }
+
+        // Normal takip görünür ekrandaki kullanıcı eylemi ile başlatılır.
         try {
             GPSService.markStarting();
             startForegroundService(new Intent(this, GPSService.class)
@@ -180,6 +228,7 @@ public class MainActivity extends AppCompatActivity {
                     .putExtra(GPSService.EXTRA_LOCAL_TEST, isLocalTest()));
         } catch (RuntimeException e) {
             GPSService.markStartFailed();
+            VehicleEventReceiver.disarmBoot(this);
         }
         render();
     }
@@ -188,14 +237,17 @@ public class MainActivity extends AppCompatActivity {
         boolean running = GPSService.isRunning();
         statusText.setText(GPSService.getStatus());
         permissionStatus.setText("Kesin konum: " + (hasLocationPermission() ? "İzinli" : "İzin gerekli")
-                + "\nBildirimler: " + (hasNotificationPermission() ? "İzinli" : "İzin gerekli"));
+                + "\nBildirimler: " + (hasNotificationPermission() ? "İzinli" : "İzin gerekli")
+                + (VehicleEventReceiver.isBootEnabled(this) ? "\nArka plan konumu: "
+                + (VehicleEventReceiver.hasBackgroundLocation(this) ? "İzinli" : "İzin gerekli")
+                + "\nOtomatik devam: " + (VehicleEventReceiver.isBootArmed(this) ? "Hazır" : "Elle takip başlatılmalı") : ""));
         boolean showEditor = !running && (editingToken || !tokenStored);
         tokenInput.setVisibility(showEditor ? View.VISIBLE : View.GONE);
         saveButton.setVisibility(showEditor ? View.VISIBLE : View.GONE);
         changeTokenButton.setVisibility(tokenStored && !running ? View.VISIBLE : View.GONE);
         changeTokenButton.setText(editingToken ? "Vazgeç" : "Anahtarı değiştir");
         startButton.setEnabled(!running && tokenStored && !editingToken);
-        stopButton.setEnabled(running);
+        stopButton.setEnabled(running || VehicleEventReceiver.isBootArmed(this));
         saveButton.setEnabled(!running);
         tokenInput.setEnabled(!running);
         localTest.setEnabled(!running);
@@ -203,7 +255,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        TrackingReminderReceiver.cancel(this);
+        VehicleEventReceiver.cancel(this);
         updateTokenStatus();
         handler.removeCallbacks(refresh);
         handler.post(refresh);
