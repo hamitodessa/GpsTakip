@@ -78,7 +78,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="10dp">
 
                     <TextView
                         android:layout_width="match_parent"
@@ -164,7 +164,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="10dp">
 
                     <TextView
                         android:layout_width="match_parent"
@@ -177,8 +177,8 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="Takibi başlatınca konumunuz kaydedilir ve yetkili sunucuya gönderilir. Uygulama arka plandayken de devam eder; bildirimden veya bu ekrandan durdurabilirsiniz."
+                        android:layout_marginTop="5dp"
+                        android:text="Takibi başlatınca konumunuz kaydedilir ve yetkili sunucuya gönderilir."
                         android:textColor="@color/gps_body"
                         android:textSize="14sp"
                         android:lineSpacingExtra="3dp" />
@@ -220,7 +220,7 @@
                         android:id="@+id/btnVehicleEvents"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="5dp"
                         android:minHeight="48dp"
                         android:text="Araç olayları (test)"
                         android:textAllCaps="false"
@@ -232,7 +232,7 @@
                         android:id="@+id/btnStart"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="5dp"
                         android:minHeight="52dp"
                         android:text="Takibi başlat"
                         android:textAllCaps="false"
@@ -244,7 +244,7 @@
                         android:id="@+id/btnExit"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="5dp"
                         android:minHeight="52dp"
                         android:text="Takibi durdur"
                         android:textColor="@color/gps_error_text"
@@ -259,7 +259,7 @@
                 android:id="@+id/btnMinimize"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="5dp"
                 android:minHeight="52dp"
                 android:text="Arka plana al"
                 android:textColor="@color/gps_secondary_text"
