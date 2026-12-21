@@ -197,7 +197,7 @@ public class GPSService extends Service {
             LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
                     .setMinUpdateIntervalMillis(10_000L)
                     .setMaxUpdateAgeMillis(0L)
-                    .setWaitForAccurateLocation(false)
+                    .setWaitForAccurateLocation(true)
                     .build();
             fusedCallback = new LocationCallback() {
                 @Override public void onLocationResult(LocationResult result) {
@@ -275,9 +275,15 @@ public class GPSService extends Service {
         try {
             GpsQueue queue = new GpsQueue(getApplicationContext());
             try {
+                Double accuracy = location.hasAccuracy() && Float.isFinite(location.getAccuracy())
+                        && location.getAccuracy() >= 0 ? (double) location.getAccuracy() : null;
+
+                Double speed = location.hasSpeed() && Float.isFinite(location.getSpeed())
+                        && location.getSpeed() >= 0 ? (double) location.getSpeed() : null;
+
                 queue.enqueue(token, localTest,
                         LocalDateTime.ofInstant(Instant.ofEpochMilli(location.getTime()), ZoneId.systemDefault()),
-                        location.getLatitude(), location.getLongitude());
+                        location.getLatitude(), location.getLongitude(), accuracy, speed);
                 if (active) status = "Takip açık · Gönderim bekleyen: " + queue.pendingCount(token, localTest);
             } finally {
                 queue.close();

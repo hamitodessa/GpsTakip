@@ -34,7 +34,7 @@ public final class GpsQueue extends SQLiteOpenHelper {
     public GpsQueue(Context context) {
         super(context.getApplicationContext(),
                 new File(context.getNoBackupFilesDir(), "gps_queue.db").getAbsolutePath(),
-                null, 1);
+                null, 2);
         this.context = context.getApplicationContext();
     }
 
@@ -42,18 +42,24 @@ public final class GpsQueue extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE gps_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "scope TEXT NOT NULL, timestamp TEXT NOT NULL, "
-                + "latitude REAL NOT NULL, longitude REAL NOT NULL)");
+                + "latitude REAL NOT NULL, longitude REAL NOT NULL, "
+                + "accuracy REAL, speed REAL)");
         db.execSQL("CREATE INDEX gps_queue_scope_id ON gps_queue(scope, id)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion == 1 && newVersion == 2) {
+            db.execSQL("ALTER TABLE gps_queue ADD COLUMN accuracy REAL");
+            db.execSQL("ALTER TABLE gps_queue ADD COLUMN speed REAL");
+            return;
+        }
         throw new IllegalStateException("GPS kuyruk şeması güncellemesi gerekli.");
     }
 
     // Veri ağ isteğinden önce diske yazılır.
     public void enqueue(String token, boolean localTest, LocalDateTime timestamp,
-            double latitude, double longitude) {
+                        double latitude, double longitude, Double accuracy, Double speed) {
         if (timestamp == null || !Double.isFinite(latitude) || !Double.isFinite(longitude)
                 || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
             throw new IllegalArgumentException("Geçersiz konum.");
@@ -64,6 +70,8 @@ public final class GpsQueue extends SQLiteOpenHelper {
         values.put("timestamp", timestamp.format(TIME_FORMAT));
         values.put("latitude", latitude);
         values.put("longitude", longitude);
+        values.put("accuracy", accuracy);
+        values.put("speed", speed);
         getWritableDatabase().insertOrThrow(TABLE, null, values);
     }
 
@@ -83,14 +91,20 @@ public final class GpsQueue extends SQLiteOpenHelper {
             List<Long> ids = new ArrayList<>();
 
             try (Cursor cursor = getReadableDatabase().query(TABLE,
-                    new String[]{"id", "timestamp", "latitude", "longitude"},
+                    new String[]{"id", "timestamp", "latitude", "longitude", "accuracy", "speed"},
                     "scope = ?", new String[]{scope}, null, null, "id ASC", "100")) {
                 while (cursor.moveToNext()) {
                     ids.add(cursor.getLong(0));
-                    points.put(new JSONObject()
+
+                    JSONObject point = new JSONObject()
                             .put("timestamp", cursor.getString(1))
                             .put("latitude", cursor.getDouble(2))
-                            .put("longitude", cursor.getDouble(3)));
+                            .put("longitude", cursor.getDouble(3));
+
+                    if (!cursor.isNull(4)) point.put("accuracy", cursor.getDouble(4));
+                    if (!cursor.isNull(5)) point.put("speed", cursor.getDouble(5));
+
+                    points.put(point);
                 }
             } catch (JSONException e) {
                 return GpsApiClient.Result.INVALID;
