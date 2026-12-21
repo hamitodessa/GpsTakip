@@ -277,8 +277,13 @@ public class MainActivity extends AppCompatActivity {
         saveButton.setVisibility(showEditor ? View.VISIBLE : View.GONE);
         changeTokenButton.setVisibility(tokenStored && !running ? View.VISIBLE : View.GONE);
         changeTokenButton.setText(editingToken ? "Vazgeç" : "Anahtarı değiştir");
-        startButton.setEnabled(!running && tokenStored && !editingToken);
-        stopButton.setEnabled(running || VehicleEventReceiver.isBootArmed(this));
+        boolean canStop = running || VehicleEventReceiver.isBootArmed(this);
+
+        startButton.setVisibility(canStop ? View.GONE : View.VISIBLE);
+        stopButton.setVisibility(canStop ? View.VISIBLE : View.GONE);
+
+        startButton.setEnabled(!canStop && tokenStored && !editingToken);
+        stopButton.setEnabled(canStop);
         saveButton.setEnabled(!running);
         tokenInput.setEnabled(!running);
         localTest.setEnabled(!running);
