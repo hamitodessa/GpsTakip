@@ -267,6 +267,9 @@ public class MainActivity extends AppCompatActivity {
     private void render() {
         boolean running = GPSService.isRunning();
         statusText.setText(GPSService.getStatus());
+        statusText.setTextColor(ContextCompat.getColor(this,
+                running ? R.color.gps_success_text : R.color.gps_error_text));
+        statusText.setTypeface(statusText.getTypeface(), android.graphics.Typeface.BOLD);
         permissionStatus.setText("Kesin konum: " + (hasLocationPermission() ? "İzinli" : "İzin gerekli")
                 + "\nBildirimler: " + (hasNotificationPermission() ? "İzinli" : "İzin gerekli")
                 + (VehicleEventReceiver.isBootEnabled(this) ? "\nArka plan konumu: "
